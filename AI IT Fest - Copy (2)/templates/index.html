@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studdy</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        :root {
+            --background-color: #21262d;
+            --surface-color: #2c313a;
+            --primary-accent: #316dca;
+            --text-primary: #cdd9e5;
+            --text-secondary: #768390;
+            --border-color: #373e47;
+            --user-bubble: #316dca;
+            --ai-bubble: #3a4049;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-primary);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            padding: 1rem;
+        }
+        .chat-container {
+            width: 100%;
+            max-width: 800px;
+            height: 95vh;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        header { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border-color); }
+        header .icon { font-size: 1.5rem; color: var(--primary-accent); }
+        header h1 { font-size: 1.25rem; font-weight: 500; }
+        main#chat-window { flex-grow: 1; padding: 1.5rem 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+        .message { display: flex; gap: 0.75rem; max-width: 85%; align-items: flex-start; }
+        .message.user-message { align-self: flex-end; flex-direction: row-reverse; }
+        .ai-message { align-self: flex-start; }
+        .message-avatar { width: 40px; height: 40px; border-radius: 50%; background-color: var(--border-color); display: flex; justify-content: center; align-items: center; font-size: 1.2rem; flex-shrink: 0; }
+        .user-message .message-avatar { background-color: var(--primary-accent); }
+        .message-content { padding: 0.75rem 1rem; border-radius: 18px; line-height: 1.6; word-wrap: break-word; }
+        .user-message .message-content { background-color: var(--user-bubble); color: white; border-radius: 18px 18px 4px 18px; }
+        .ai-message .message-content { background-color: var(--ai-bubble); border-radius: 4px 18px 18px 18px; }
+
+        .message-content p {
+            margin: 0;
+        }
+        .message-content ol,
+        .message-content ul {
+            padding-left: 1.5rem; 
+            margin-top: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        footer { padding: 1rem 1.5rem; border-top: 1px solid var(--border-color); }
+        #chat-form { display: flex; flex-direction: column; gap: 0.75rem; }
+        .input-wrapper { display: flex; align-items: flex-end; background-color: var(--background-color); border: 1px solid var(--border-color); border-radius: 24px; padding: 0.25rem 0.5rem 0.25rem 1rem; position: relative; }
+        #message-input { flex-grow: 1; border: none; background: transparent; color: var(--text-primary); padding: 0.6rem 0; font-family: inherit; font-size: 1rem; outline: none; resize: none; max-height: 150px; }
+        .icon-button { background: transparent; border: none; color: var(--text-secondary); font-size: 1.25rem; padding: 0.5rem; border-radius: 50%; cursor: pointer; transition: background-color 0.2s; margin-bottom: 2px; }
+        #send-button { background-color: var(--primary-accent); color: white; margin-left: 0.5rem; }
+        #mode-selector { display: flex; gap: 0.5rem; justify-content: center; }
+        .mode-button { font-family: inherit; background-color: var(--ai-bubble); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 16px; padding: 0.4rem 1rem; cursor: pointer; font-size: 0.85rem; transition: all 0.2s ease; }
+        .mode-button.active, .mode-button:hover { background-color: var(--primary-accent); color: white; border-color: var(--primary-accent); }
+        #file-indicator { position: absolute; top: -5px; right: 48px; background-color: var(--primary-accent); color: white; border-radius: 50%; width: 18px; height: 18px; font-size: 12px; display: none; justify-content: center; align-items: center; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <header>
+            <i class="bi bi-robot icon"></i>
+            <h1>Studdy Buddy</h1>
+        </header>
+        
+        <main id="chat-window"></main>
+        
+        <footer>
+            <form id="chat-form" autocomplete="off">
+                <div id="mode-selector">
+                    <button type="button" class="mode-button active" data-mode="chat"><i class="bi bi-chat-dots"></i> Chat</button>
+                    <button type="button" class="mode-button" data-mode="timetable"><i class="bi bi-calendar3"></i> Timetable</button>
+                    <button type="button" class="mode-button" data-mode="reality"><i class="bi bi-globe"></i> Web Search</button>
+                    <button type="button" class="mode-button" data-mode="debate"><i class="bi bi-lightbulb"></i> Debate</button>
+                </div>
+                <div class="input-wrapper">
+                    <textarea id="message-input" placeholder="Type your message..." rows="1"></textarea>
+                    <input type="file" id="file-upload" hidden>
+                    <button type="button" class="icon-button" id="file-button" title="Attach file"><i class="bi bi-paperclip"></i></button>
+                    <div id="file-indicator">1</div>
+                    <button type="submit" class="icon-button" id="send-button" title="Send"><i class="bi bi-send-fill"></i></button>
+                </div>
+            </form>
+        </footer>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            
+            const chatForm = document.getElementById('chat-form');
+            const messageInput = document.getElementById('message-input');
+            const chatWindow = document.getElementById('chat-window');
+            const modeSelector = document.getElementById('mode-selector');
+            const fileButton = document.getElementById('file-button');
+            const fileInput = document.getElementById('file-upload');
+            const fileIndicator = document.getElementById('file-indicator');
+            let currentMode = 'chat';
+
+            fileButton.addEventListener('click', () => fileInput.click());
+
+            fileInput.addEventListener('change', () => {
+                fileIndicator.style.display = fileInput.files.length > 0 ? 'flex' : 'none';
+            });
+
+            modeSelector.addEventListener('click', (e) => {
+                const button = e.target.closest('.mode-button');
+                if (!button) return;
+                currentMode = button.dataset.mode;
+                document.querySelectorAll('.mode-button').forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                messageInput.placeholder = getPlaceholderForMode(currentMode);
+            });
+
+            messageInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    chatForm.requestSubmit();
+                }
+            });
+
+            chatForm.addEventListener('submit', handleFormSubmit);
+
+            async function handleFormSubmit(event) {
+                event.preventDefault();
+                const messageText = messageInput.value.trim();
+                const file = fileInput.files[0];
+
+                if (!messageText && !file) return;
+
+                const formData = new FormData();
+                let finalMessage = messageText;
+                if (currentMode !== 'chat') {
+                    finalMessage = `/${currentMode} ${messageText}`;
+                }
+                formData.append('message', finalMessage);
+                if (file) {
+                    formData.append('file', file);
+                }
+
+                if (messageText) {
+                    appendMessage('user', messageText);
+                }
+                
+                messageInput.value = '';
+                fileInput.value = '';
+                fileIndicator.style.display = 'none';
+                messageInput.style.height = 'auto';
+                const loadingEl = showTypingIndicator();
+
+                try {
+                    const response = await fetch('/chat', { method: 'POST', body: formData });
+                    const data = await response.json();
+                    loadingEl.remove();
+                    if (response.ok) {
+                        appendMessage('ai', data.response);
+                    } else {
+                        appendMessage('ai', `Error: ${data.error || 'Something went wrong.'}`);
+                    }
+                } catch (error) {
+                    loadingEl.remove();
+                    appendMessage('ai', 'Oops! Could not connect to the server.');
+                    console.error('Fetch Error:', error);
+                }
+            }
+
+            function appendMessage(sender, text) {
+                const isUser = sender === 'user';
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${sender}-message`;
+                
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'message-content';
+
+                if (isUser) {
+                    contentDiv.textContent = text;
+                } else {
+                    const unsafeHtml = marked.parse(text || "");
+                    contentDiv.innerHTML = DOMPurify.sanitize(unsafeHtml);
+                }
+
+                messageDiv.innerHTML = `<div class="message-avatar"><i class="bi ${isUser ? 'bi-person' : 'bi-robot'}"></i></div>`;
+                messageDiv.appendChild(contentDiv);
+                chatWindow.appendChild(messageDiv);
+                scrollToBottom();
+            }
+
+            function getPlaceholderForMode(mode) {
+                const placeholders = {
+                    timetable: 'e.g., plan a study week for my finals...',
+                    reality: 'e.g., what is the theory of relativity?',
+                    debate: 'e.g., cats are better than dogs...',
+                    chat: 'Type your message...'
+                };
+                return placeholders[mode] || 'Type your message...';
+            }
+
+            function showTypingIndicator() {
+                const indicatorDiv = document.createElement('div');
+                indicatorDiv.className = 'message ai-message';
+                indicatorDiv.innerHTML = `
+                    <div class="message-avatar"><i class="bi bi-robot"></i></div>
+                    <div class="message-content typing-indicator">
+                        <span></span><span></span><span></span>
+                    </div>`;
+                chatWindow.appendChild(indicatorDiv);
+                scrollToBottom();
+                return indicatorDiv;
+            }
+
+            function scrollToBottom() {
+                chatWindow.scrollTop = chatWindow.scrollHeight;
+            }
+
+            function renderInitialHistory() {
+                const history = {{ chat_history|tojson|safe }};
+                if (!history || history.length === 0) {
+                    appendMessage('ai', 'Hello! I am Studdy Buddy. How can I help you plan your day?');
+                } else {
+                    history.forEach(message => {
+                        const sender = message.role === 'user' ? 'user' : 'ai';
+                        appendMessage(sender, message.parts[0]);
+                    });
+                }
+            }
+            
+            renderInitialHistory();
+            scrollToBottom();
+        });
+    </script>
+</body>
+</html>
